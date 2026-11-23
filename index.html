@@ -1617,10 +1617,13 @@ invCatalog(){
     </tr></thead><tbody>
     ${list.length?list.map(it=>{
       const st=invStatus(it); const q=invQty(it.id);
+      const thumb=it.image
+        ? `<img src="${it.image}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid rgba(0,0,0,.08);display:block;background:#f3f3f3;box-shadow:0 1px 3px rgba(0,0,0,.06)">`
+        : `<div style="width:64px;height:64px;border-radius:10px;background:linear-gradient(145deg,#eef2ef,#e2e8e4);display:flex;align-items:center;justify-content:center;font-size:22px;color:#8aa08f;border:1px dashed #c5d0c8">📦</div>`;
       return `<tr data-act="inv-item" data-id="${esc(it.id)}" style="cursor:pointer">
-        <td>${it.image?`<img src="${it.image}" style="width:36px;height:36px;object-fit:cover;border-radius:6px">`:''}</td>
-        <td><b>${esc(it.name)}</b>${it.asset?' <small class="sub">🔧</small>':''}</td>
-        <td>${esc(it.sku||'–')}</td>
+        <td style="width:76px;padding:8px 10px;vertical-align:middle">${thumb}</td>
+        <td style="vertical-align:middle"><b style="font-size:15px">${esc(it.name)}</b>${it.asset?' <small class="sub">🔧 asset</small>':''}<br><small class="sub">${esc(it.sku||'')}</small></td>
+        <td style="vertical-align:middle">${esc(it.sku||'–')}</td>
         <td>${esc(it.category||'–')}</td>
         <td><b>${q}</b> ${esc(it.unit||'')}</td>
         <td>${it.minQty??'–'}</td>
@@ -1676,9 +1679,10 @@ invAssets(){
     <div class="bar"><p class="sub" style="margin:0">${TT('Fixed assets / NGO equipment. Mark items as assets in the catalog.')}</p>
     <button type="button" class="btn primary" data-act="inv-add-asset">${TT('Add asset')}</button></div>
     <div class="scroll" style="margin-top:10px"><table><thead><tr>
-      <th>${TT('Asset')}</th><th>SKU</th><th>${TT('Location')}</th><th>${TT('Qty')}</th><th>${TT('Donor')}</th><th>${TT('Value')}</th><th>${TT('Status')}</th><th></th>
+      <th></th><th>${TT('Asset')}</th><th>SKU</th><th>${TT('Location')}</th><th>${TT('Qty')}</th><th>${TT('Donor')}</th><th>${TT('Value')}</th><th>${TT('Status')}</th><th></th>
     </tr></thead><tbody>
-    ${list.length?list.map(it=>`<tr>
+    ${list.length?list.map(it=>`<tr data-act="inv-item" data-id="${esc(it.id)}" style="cursor:pointer">
+      <td style="width:76px;padding:8px">${it.image?`<img src="${it.image}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,.08)">`:`<div style="width:56px;height:56px;border-radius:8px;background:#eef2ef;display:flex;align-items:center;justify-content:center">🔧</div>`}</td>
       <td><b>${esc(it.name)}</b></td><td>${esc(it.sku||'–')}</td><td>${esc(it.location||'–')}</td>
       <td>${invQty(it.id)}</td><td>${esc(it.donor||'–')}</td>
       <td>${it.price!=null?('$'+Number(it.price).toFixed(2)):'–'}</td>
