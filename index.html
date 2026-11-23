@@ -390,7 +390,7 @@ function migrate(p){if(!p.entries){p.entries=(p.count||p.ben||p.funds||p.desc)?[
 if(!S.v3){let c=0,b=0,f=0;p.entries.sort((x,y)=>x.date.localeCompare(y.date)).forEach(e=>{const a=[e.count,e.ben,e.funds];e.count-=c;e.ben-=b;e.funds-=f;[c,b,f]=a})}
 p.entries.forEach(e=>{e.id=e.id||Math.random().toString(36).slice(2,9);e.per=e.per||'day'})}
 const OLD={'West Sreth':CN[0],'Rumdeng':CN[1],'Sophy':CN[2]};
-const NAV=[['dash','Dashboard'],['students','Students'],['sponsor','Sponsorship Program'],['teachers','Teachers'],['grades','Gradebook'],['outlines','Course Outlines'],['roster','Roster'],['msgs','Messages'],['reports','Reports'],['projects','HVTO Projects Tracker'],['about','About Us']];
+const NAV=[['dash','Dashboard'],['students','Students'],['sponsor','Sponsorship Program'],['teachers','Teachers'],['grades','Gradebook'],['outlines','Course Outlines'],['roster','Roster'],['msgs','Messages'],['reports','Reports'],['projects','HVTO Projects Tracker'],['inventory','Inventory Management'],['about','About Us']];
 const PN=['Institutional and Human Resource Development','HVTO FINANCE','Eco-Tourism','Homestay Volunteers','HVTO Education Center','Free Classes for English and Computer Trainings','Sponsorship for Education Program','Vocational Training','Clean Water Pump Project','Bio Sand Filter Program','HVTO Toilet for Household','Community and Development','HVTO House Charity Project','Food Relief Program'];
 const STRUCT=[[8,'Clean water pumps'],[9,'Bio sand filters'],[10,'Household toilets'],[12,'Charity houses']];
 const mk=(id,en,km,sex,b,c,st,sp,dr)=>({id,en,km,sex,bday:b,center:c,status:st,sponsored:sp,sponsor:sp?'Sponsor on file':'',dropout:dr,howlong:dr?'3 months':'',pstat:'New',level:'Beginner',enroll:'2025-09-01'});
@@ -436,6 +436,7 @@ function applyCloudState(cloud){
   if(cloud.schedule) S.schedule=cloud.schedule;
   if(cloud.about) S.about=cloud.about;
   if(cloud.proposals) S.proposals=cloud.proposals;
+  if(cloud.inventory) S.inventory=cloud.inventory;
   if(cloud.gradeSheetSigners) S.gradeSheetSigners=cloud.gradeSheetSigners;
   try{localStorage.setItem('hvto-v2',JSON.stringify(S))}catch(e){
     try{localStorage.setItem('hvto-v2',JSON.stringify(slimForLocal(S)))}catch(e2){}
@@ -676,8 +677,43 @@ function render(){
   <nav>${NAV.map(([k,t])=>`<button data-v="${k}" class="${view==k?'on':''}"><span class="ic" aria-hidden="true">${IC[t]||''}</span>${TT(t)}</button>`).join('')}</nav><div class="drawer-tools">${tools()}</div></aside>
   <div><header><span class="tl">${tools()}</span><label>Campus <select id="camp"><option value="All">All campuses</option>${Object.keys(CENTERS).map(c=>`<option ${campus==c?'selected':''}>${c}</option>`).join('')}</select></label></header>
   <div class="who"><span class="av">${esc(user[0].toUpperCase())}</span><b>${esc(user)}</b><button class="link" data-act="out">Sign out</button></div>${VIEWS[view]()}</div></div>`;trAll();syncMenu();if((view=='dash'||view=='sponsor')&&animDash){animDash=false;countUp()}
+  bindInvForms();
 }
-const IC={'Dashboard':'📊','Students':'🎓','Sponsorship Program':'🤝','Teachers':'👩‍🏫','Gradebook':'📝','Course Outlines':'📚','Roster':'📋','Messages':'💬','Reports':'📈','HVTO Projects Tracker':'🌱','About Us':'🏛️','Active':'✅','Sponsored':'🤝','Drop out':'⚠️','Beneficiaries':'🙌','All-time beneficiaries':'🙌','Completed':'✔️','Funds (USD)':'💵','Clean water pumps':'🚰','Bio sand filters':'💧','Household toilets':'🚽','Charity houses':'🏠','On leave':'🏖️','Avg. service':'⏳'};
+function bindInvForms(){
+  const mf=document.getElementById('invMoveForm');
+  if(mf && !mf._bound){
+    mf._bound=1;
+    mf.addEventListener('submit',e=>{
+      e.preventDefault();
+      const I=invEnsure();
+      const kind=mf.dataset.kind||'in';
+      const fd=new FormData(mf);
+      const d=Object.fromEntries(fd.entries());
+      if(!d.itemId||!d.qty) return;
+      const rec={id:'M-'+Math.random().toString(36).slice(2,9),itemId:d.itemId,type:kind,qty:+d.qty,date:d.date,user:invUser(),note:d.note||'',donor:d.donor||'',beneficiary:d.beneficiary||'',projectCode:d.projectCode||'',price:d.price!==undefined&&d.price!==''?+d.price:null};
+      I.movements.push(rec);
+      if(d.donor && !(I.donors||[]).includes(d.donor)) I.donors.push(d.donor);
+      const it=I.items.find(x=>x.id===d.itemId);
+      if(it && kind==='in' && d.price) it.price=+d.price;
+      save(); render();
+    });
+  }
+  const af=document.getElementById('invAdjForm');
+  if(af && !af._bound){
+    af._bound=1;
+    af.addEventListener('submit',e=>{
+      e.preventDefault();
+      const I=invEnsure();
+      const fd=new FormData(af);
+      const d=Object.fromEntries(fd.entries());
+      if(!d.itemId) return;
+      I.movements.push({id:'M-'+Math.random().toString(36).slice(2,9),itemId:d.itemId,type:d.adjType||'adj_delta',qty:+d.qty,date:d.date,user:invUser(),reason:d.reason||'',note:d.note||''});
+      save(); render();
+    });
+  }
+}
+
+const IC={'Dashboard':'📊','Students':'🎓','Sponsorship Program':'🤝','Teachers':'👩‍🏫','Gradebook':'📝','Course Outlines':'📚','Roster':'📋','Messages':'💬','Reports':'📈','HVTO Projects Tracker':'🌱','Inventory Management':'📦','About Us':'🏛️','Active':'✅','Sponsored':'🤝','Drop out':'⚠️','Beneficiaries':'🙌','All-time beneficiaries':'🙌','Completed':'✔️','Funds (USD)':'💵','Clean water pumps':'🚰','Bio sand filters':'💧','Household toilets':'🚽','Charity houses':'🏠','On leave':'🏖️','Avg. service':'⏳'};
 const kpi=(l,v)=>`<div class="card"><span class="sub"><span class="ic" aria-hidden="true">${IC[l]||''}</span>${l}</span><span class="n">${v}</span></div>`;
 const who=s=>`<div class="grow"><div>${esc(s.en)}</div><small>${esc(s.km)} · ${esc(CENTERS[s.center]||s.center)}</small></div>`;
 const isDrop=s=>s.dropout||s.status=='Dropped';
@@ -717,6 +753,206 @@ const filterChip=()=>{
     <button type="button" class="ghost" data-act="sfclear">${TT('Clear filter')}</button>
   </div>`;
 };
+
+function openInvItemForm(id){
+  invEnsure();
+  const I=S.inventory;
+  const it=id?I.items.find(x=>x.id===id):null;
+  let dlg=document.getElementById('invItemDlg');
+  if(!dlg){
+    dlg=document.createElement('dialog');
+    dlg.id='invItemDlg';
+    dlg.style.cssText='border:none;border-radius:16px;padding:0;max-width:560px;width:95%';
+    document.body.appendChild(dlg);
+  }
+  const cats=(I.categories||[]).map(x=>`<option value="${esc(x)}"${it&&it.category===x?' selected':''}>${esc(x)}</option>`).join('');
+  const locs=(I.locations||[]).map(x=>`<option value="${esc(x)}"${it&&it.location===x?' selected':''}>${esc(x)}</option>`).join('');
+  dlg.innerHTML=`<form id="invItemForm" method="dialog" style="padding:18px">
+    <h2 style="margin:0 0 12px">${it?TT('Edit item'):TT('Add item')}</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <label style="grid-column:1/-1">${TT('Name')}<input name="name" required value="${esc(it&&it.name||'')}"></label>
+      <label>SKU<input name="sku" value="${esc(it&&it.sku||'')}"></label>
+      <label>${TT('Unit')}<input name="unit" placeholder="pcs, box, kg" value="${esc(it&&it.unit||'pcs')}"></label>
+      <label>${TT('Category')}<select name="category">${cats}</select></label>
+      <label>${TT('Location')}<select name="location">${locs}</select></label>
+      <label>${TT('Min qty (low stock)')}<input name="minQty" type="number" min="0" step="any" value="${it&&it.minQty!=null?it.minQty:5}"></label>
+      <label>${TT('Opening qty')}<input name="qty" type="number" min="0" step="any" value="${it?invQty(it.id):0}" ${it?'':' '}></label>
+      <label>${TT('Price USD')}<input name="price" type="number" min="0" step="0.01" value="${it&&it.price!=null?it.price:''}"></label>
+      <label>${TT('Expiry')}<input name="expiry" type="date" value="${esc(it&&it.expiry||'')}"></label>
+      <label>${TT('Donor / Grant')}<input name="donor" list="invdonorlist2" value="${esc(it&&it.donor||'')}"></label>
+      <label>${TT('Project code')}<input name="projectCode" value="${esc(it&&it.projectCode||'')}"></label>
+      <label style="grid-column:1/-1">${TT('Notes')}<input name="notes" value="${esc(it&&it.notes||'')}"></label>
+      <label style="grid-column:1/-1"><input type="checkbox" name="asset" ${it&&it.asset?'checked':''}> ${TT('Fixed asset (equipment)')}</label>
+      <label style="grid-column:1/-1">${TT('Image')}<input type="file" name="image" accept="image/*">
+        ${it&&it.image?`<div style="margin-top:6px"><img src="${it.image}" style="max-height:80px;border-radius:8px"></div>`:''}
+      </label>
+    </div>
+    <datalist id="invdonorlist2">${(I.donors||[]).map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
+    <div class="bar" style="margin-top:14px;justify-content:flex-end;gap:8px">
+      ${it?`<button type="button" class="ghost" style="color:#c0392b" data-act="inv-del-item" data-id="${esc(it.id)}">${TT('Delete')}</button>`:''}
+      <button type="button" class="ghost" data-act="inv-close-dlg">${TT('Cancel')}</button>
+      <button type="submit" class="btn primary">${TT('Save')}</button>
+    </div>
+  </form>`;
+  dlg.showModal();
+  const form=dlg.querySelector('#invItemForm');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const fd=new FormData(form);
+    const data=Object.fromEntries(fd.entries());
+    data.asset=!!form.elements.asset.checked;
+    data.minQty=+data.minQty||0;
+    data.price=data.price===''?null:+data.price;
+    data.qty=+data.qty||0;
+    const file=form.elements.image.files&&form.elements.image.files[0];
+    const finish=async (img)=>{
+      if(img) data.image=img;
+      else if(it&&it.image) data.image=it.image;
+      if(it){
+        Object.assign(it, {name:data.name,sku:data.sku,unit:data.unit,category:data.category,location:data.location,
+          minQty:data.minQty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
+          notes:data.notes,asset:data.asset,image:data.image||it.image});
+        // If no movements, store qty on item
+        if(!(I.movements||[]).some(m=>m.itemId===it.id)) it.qty=data.qty;
+      } else {
+        const id='INV-'+Math.random().toString(36).slice(2,8).toUpperCase();
+        I.items.push({id,name:data.name,sku:data.sku,unit:data.unit||'pcs',category:data.category,location:data.location,
+          minQty:data.minQty,qty:data.qty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
+          notes:data.notes,asset:data.asset,image:data.image||'',created:new Date().toISOString()});
+        if(data.qty>0){
+          I.movements.push({id:'M-'+Math.random().toString(36).slice(2,9),itemId:id,type:'in',qty:data.qty,date:new Date().toISOString().slice(0,10),user:invUser(),note:'Opening balance',donor:data.donor||''});
+        }
+      }
+      if(data.donor && !(I.donors||[]).includes(data.donor)) I.donors.push(data.donor);
+      save(); dlg.close(); render();
+    };
+    if(file){
+      const r=new FileReader();
+      r.onload=()=>finish(r.result);
+      r.readAsDataURL(file);
+    } else finish(null);
+  };
+}
+function openInvStockCard(id){
+  const I=invEnsure();
+  const it=I.items.find(x=>x.id===id);
+  if(!it) return;
+  const moves=(I.movements||[]).filter(m=>m.itemId===id).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.id||'').localeCompare(b.id||''));
+  let bal=0;
+  const rows=moves.map(m=>{
+    let inn=m.type==='in'?(+m.qty||0):0;
+    let out=0;
+    if(m.type==='out') out=+m.qty||0;
+    if(m.type==='adj_delta'){ const d=+m.qty||0; if(d>=0) inn=d; else out=-d; }
+    if(m.type==='adj_set'||m.type==='adj'){ bal=+m.qty||0; }
+    else bal+=inn-out;
+    return `<tr>
+      <td>${esc(m.date||'')}</td>
+      <td>${esc(m.type)}</td>
+      <td style="text-align:right">${inn||''}</td>
+      <td style="text-align:right">${out||''}</td>
+      <td style="text-align:right"><b>${bal}</b></td>
+      <td>${esc(m.donor||'')}</td>
+      <td>${esc(m.beneficiary||'')}</td>
+      <td>${esc(m.projectCode||'')}</td>
+      <td>${esc(m.user||'')}</td>
+      <td>${esc(m.note||m.reason||'')}</td>
+    </tr>`;
+  }).join('');
+  let dlg=document.getElementById('invCardDlg');
+  if(!dlg){ dlg=document.createElement('dialog'); dlg.id='invCardDlg'; dlg.style.cssText='border:none;border-radius:16px;padding:0;max-width:900px;width:96%'; document.body.appendChild(dlg); }
+  const st=invStatus(it);
+  dlg.innerHTML=`<div style="padding:18px">
+    <div class="bar"><h2 style="margin:0">${TT('Stock Card')} — ${esc(it.name)}</h2>
+      <button type="button" class="ghost" data-act="inv-close-card">✕</button></div>
+    <p class="sub">${esc(it.sku||'')} · ${esc(it.category||'')} · ${esc(it.location||'')} · ${invBadge(st)} · ${TT('On hand')}: <b>${invQty(it.id)}</b> ${esc(it.unit||'')}</p>
+    <div class="scroll"><table><thead><tr>
+      <th>${TT('Date')}</th><th>${TT('Type')}</th><th>${TT('In')}</th><th>${TT('Out')}</th><th>${TT('Balance')}</th>
+      <th>${TT('Donor')}</th><th>${TT('Beneficiary')}</th><th>${TT('Project')}</th><th>${TT('By')}</th><th>${TT('Note')}</th>
+    </tr></thead><tbody>${rows||`<tr><td colspan="10" class="sub">${TT('No movements')}</td></tr>`}</tbody></table></div>
+  </div>`;
+  dlg.showModal();
+}
+function invExportCSV(kind){
+  const I=invEnsure();
+  let lines, name;
+  if(kind==='items'){
+    name='HVTO_Inventory_Items.csv';
+    lines=[['SKU','Name','Category','Unit','Qty','Min','Location','Donor','Grant/Project','Expiry','Price','Asset','Status'].join(',')];
+    I.items.forEach(it=>{
+      const st=invStatus(it);
+      lines.push([it.sku,it.name,it.category,it.unit,invQty(it.id),it.minQty,it.location,it.donor,it.projectCode,it.expiry,it.price,it.asset?'Y':'N',st.label].map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(','));
+    });
+  } else {
+    name='HVTO_Inventory_Movements.csv';
+    lines=[['Date','Type','Item','SKU','Qty','Donor','Beneficiary','Project','User','Note','Reason'].join(',')];
+    (I.movements||[]).forEach(m=>{
+      const it=I.items.find(x=>x.id===m.itemId)||{};
+      lines.push([m.date,m.type,it.name,it.sku,m.qty,m.donor,m.beneficiary,m.projectCode,m.user,m.note,m.reason].map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(','));
+    });
+  }
+  const blob=new Blob([lines.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+}
+
+
+function invEnsure(){
+  if(!S.inventory) S.inventory={items:[],movements:[],categories:['Education materials','Office supplies','Medical','Food & nutrition','Hygiene','Construction','IT & equipment','Furniture','Other'],locations:['Main store – Center I','Center II store','Center III store','Warehouse','Office'],donors:[]};
+  const I=S.inventory;
+  I.items=I.items||[]; I.movements=I.movements||[]; I.categories=I.categories||[]; I.locations=I.locations||[]; I.donors=I.donors||[];
+  return I;
+}
+function invQty(itemId){
+  const I=invEnsure();
+  let q=0;
+  (I.movements||[]).forEach(m=>{
+    if(m.itemId!==itemId) return;
+    if(m.type==='in') q+=(+m.qty||0);
+    else if(m.type==='out') q-=(+m.qty||0);
+    else if(m.type==='adj') q=(+m.qty||0); // absolute set optional - treat as delta if adjDelta
+    else if(m.type==='adj_set') q=(+m.qty||0);
+    else if(m.type==='adj_delta') q+=(+m.qty||0);
+  });
+  // Prefer stored qty on item if no movements
+  const it=(I.items||[]).find(x=>x.id===itemId);
+  if(!(I.movements||[]).some(m=>m.itemId===itemId) && it && it.qty!=null) return +it.qty||0;
+  return q;
+}
+function invStatus(it){
+  const q=invQty(it.id);
+  const min=+(it.minQty||0);
+  const exp=it.expiry?new Date(it.expiry):null;
+  const soon=exp && !isNaN(exp) && (exp-Date.now())/(864e5)<=30 && exp>=new Date(new Date().toDateString());
+  const expired=exp && !isNaN(exp) && exp<new Date(new Date().toDateString());
+  if(expired) return {key:'expired',label:TT('Expired'),cls:'bad'};
+  if(q<=0) return {key:'out',label:TT('Out of Stock'),cls:'bad'};
+  if(min>0 && q<=min) return {key:'low',label:TT('Low Stock'),cls:'warn'};
+  if(soon) return {key:'expiring',label:TT('Expiring Soon'),cls:'warn'};
+  return {key:'ok',label:TT('In Stock'),cls:'ok'};
+}
+function invBadge(st){
+  const colors={ok:'#1e7a46',warn:'#b8860b',bad:'#c0392b'};
+  const bg={ok:'#e8f6ee',warn:'#fff6e5',bad:'#fde8e8'};
+  const c=st.cls==='ok'?colors.ok:(st.cls==='warn'? '#b8860b':colors.bad);
+  const b=st.cls==='ok'?bg.ok:(st.cls==='warn'?bg.warn:bg.bad);
+  return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:${b};color:${c}">${esc(st.label)}</span>`;
+}
+function invUser(){
+  try{ return (user&&(user.name||user.email||user.id))||'Staff'; }catch(e){ return 'Staff'; }
+}
+function invFilteredItems(){
+  const I=invEnsure();
+  let list=I.items.slice();
+  if(invCat && invCat!=='All') list=list.filter(x=>(x.category||'')===invCat);
+  if(invLoc && invLoc!=='All') list=list.filter(x=>(x.location||'')===invLoc);
+  if(invQ){
+    const q=invQ.trim().toLowerCase();
+    list=list.filter(x=>[x.name,x.sku,x.category,x.donor,x.projectCode,x.notes].join(' ').toLowerCase().includes(q));
+  }
+  return list.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+}
+
+
 
 const VIEWS={
 dash(){const all=S.students.filter(s=>campus=='All'||s.center==campus);
@@ -1221,7 +1457,242 @@ reports(){
   }catch(err){console.error('Reports error',err);return '<h1>Reports</h1><p class="err">'+String(err&&err.message||err)+'</p>';}
 
 },
-about(){
+
+
+
+inventory(){
+  const I=invEnsure();
+  const tabs=[
+    ['dash',TT('Dashboard')],
+    ['catalog',TT('Inventory Catalog')],
+    ['stockin',TT('Stock In')],
+    ['stockout',TT('Stock Out')],
+    ['assets',TT('Fixed Assets')],
+    ['adjust',TT('Stock Adjustments')],
+    ['reports',TT('Donor & Audit Reports')],
+    ['settings',TT('Settings')]
+  ];
+  const tabbar=`<div class="tl" style="margin:0 0 14px;flex-wrap:wrap">${tabs.map(([k,l])=>`<button type="button" class="ghost${invTab===k?' on':''}" data-act="invtab" data-t="${k}">${l}</button>`).join('')}</div>`;
+  let body='';
+  if(invTab==='dash') body=this.invDash();
+  else if(invTab==='catalog') body=this.invCatalog();
+  else if(invTab==='stockin') body=this.invStockIO('in');
+  else if(invTab==='stockout') body=this.invStockIO('out');
+  else if(invTab==='assets') body=this.invAssets();
+  else if(invTab==='adjust') body=this.invAdjust();
+  else if(invTab==='reports') body=this.invReports();
+  else if(invTab==='settings') body=this.invSettings();
+  else body=this.invDash();
+  return `<h1><span class="ic" aria-hidden="true">📦</span>${TT('Inventory Management')}</h1>
+  <p class="sub" style="margin:0 0 14px">${TT('NGO stock control — items, donations, distributions, assets, and audit trail.')}</p>
+  ${tabbar}${body}`;
+},
+invDash(){
+  const I=invEnsure();
+  const items=I.items||[];
+  const stats={total:items.length, ok:0, low:0, out:0, exp:0, value:0};
+  const lowList=[], outList=[], expList=[];
+  items.forEach(it=>{
+    const st=invStatus(it); const q=invQty(it.id);
+    stats.value+=q*(+it.price||0);
+    if(st.key==='ok') stats.ok++;
+    else if(st.key==='low'){ stats.low++; lowList.push(it); }
+    else if(st.key==='out'){ stats.out++; outList.push(it); }
+    else if(st.key==='expired'||st.key==='expiring'){ stats.exp++; expList.push(it); }
+  });
+  const recent=(I.movements||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,12);
+  const card=(ic,label,n,color)=>`<div class="card"><span class="sub"><span class="ic">${ic}</span>${label}</span><span class="n" style="${color?('color:'+color):''}">${num(n)}</span></div>`;
+  const rowAlert=(it,st)=>`<tr data-act="inv-item" data-id="${esc(it.id)}" style="cursor:pointer"><td>${esc(it.name)}</td><td>${esc(it.sku||'–')}</td><td>${invQty(it.id)}</td><td>${invBadge(st)}</td><td>${esc(it.location||'–')}</td></tr>`;
+  return `<div class="cards" style="margin-bottom:14px">
+    ${card('📦',TT('Total items'),stats.total)}
+    ${card('✅',TT('In stock'),stats.ok,'#1e7a46')}
+    ${card('⚠️',TT('Low stock'),stats.low,'#b8860b')}
+    ${card('🚫',TT('Out of stock'),stats.out,'#c0392b')}
+    ${card('⏰',TT('Expiring / expired'),stats.exp,'#c0392b')}
+    ${card('💵',TT('Stock value (USD)'),Math.round(stats.value))}
+  </div>
+  <div class="cards" style="grid-template-columns:1fr 1fr;gap:14px">
+    <div class="card"><h2 style="margin:0 0 8px">${TT('Low stock alerts')}</h2>
+      <div class="scroll"><table><thead><tr><th>${TT('Item')}</th><th>SKU</th><th>${TT('Qty')}</th><th>${TT('Status')}</th><th>${TT('Location')}</th></tr></thead>
+      <tbody>${lowList.length?lowList.map(it=>rowAlert(it,invStatus(it))).join(''):`<tr><td colspan="5" class="sub">${TT('No low-stock items')}</td></tr>`}</tbody></table></div>
+    </div>
+    <div class="card"><h2 style="margin:0 0 8px">${TT('Out of stock & expiring')}</h2>
+      <div class="scroll"><table><thead><tr><th>${TT('Item')}</th><th>SKU</th><th>${TT('Qty')}</th><th>${TT('Status')}</th><th>${TT('Location')}</th></tr></thead>
+      <tbody>${[...outList,...expList].length?[...outList,...expList].map(it=>rowAlert(it,invStatus(it))).join(''):`<tr><td colspan="5" class="sub">${TT('No alerts')}</td></tr>`}</tbody></table></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2 style="margin:0 0 8px">${TT('Recent movements')}</h2>
+    <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Type')}</th><th>${TT('Item')}</th><th>${TT('Qty')}</th><th>${TT('By')}</th><th>${TT('Note')}</th></tr></thead>
+    <tbody>${recent.length?recent.map(m=>{
+      const it=I.items.find(x=>x.id===m.itemId);
+      return `<tr><td>${esc(m.date||'')}</td><td>${esc(m.type)}</td><td>${esc(it?it.name:m.itemId)}</td><td>${m.qty}</td><td>${esc(m.user||'')}</td><td>${esc(m.note||m.beneficiary||'')}</td></tr>`;
+    }).join(''):`<tr><td colspan="6" class="sub">${TT('No movements yet')}</td></tr>`}</tbody></table></div>
+  </div>`;
+},
+invCatalog(){
+  const I=invEnsure();
+  const list=invFilteredItems();
+  const cats=['All',...I.categories];
+  const locs=['All',...I.locations];
+  return `<div class="card">
+    <div class="bar" style="flex-wrap:wrap;gap:8px">
+      <input id="invq" type="search" placeholder="${TT('Search name, SKU, donor, project…')}" value="${esc(invQ)}" style="min-width:180px">
+      <label>${TT('Category')} <select id="invcat">${cats.map(x=>`<option value="${esc(x)}"${invCat===x?' selected':''}>${esc(x==='All'?TT('All categories'):x)}</option>`).join('')}</select></label>
+      <label>${TT('Location')} <select id="invloc">${locs.map(x=>`<option value="${esc(x)}"${invLoc===x?' selected':''}>${esc(x==='All'?TT('All locations'):x)}</option>`).join('')}</select></label>
+      <button type="button" class="btn primary" data-act="inv-add">${TT('Add item')}</button>
+    </div>
+    <p class="sub" style="margin:8px 0">${list.length} ${TT('items')}</p>
+    <div class="scroll"><table><thead><tr>
+      <th></th><th>${TT('Item')}</th><th>SKU</th><th>${TT('Category')}</th><th>${TT('Qty')}</th><th>${TT('Min')}</th><th>${TT('Status')}</th><th>${TT('Location')}</th><th>${TT('Donor / Grant')}</th><th>${TT('Expiry')}</th><th>${TT('Price')}</th><th></th>
+    </tr></thead><tbody>
+    ${list.length?list.map(it=>{
+      const st=invStatus(it); const q=invQty(it.id);
+      return `<tr data-act="inv-item" data-id="${esc(it.id)}" style="cursor:pointer">
+        <td>${it.image?`<img src="${it.image}" style="width:36px;height:36px;object-fit:cover;border-radius:6px">`:''}</td>
+        <td><b>${esc(it.name)}</b>${it.asset?' <small class="sub">🔧</small>':''}</td>
+        <td>${esc(it.sku||'–')}</td>
+        <td>${esc(it.category||'–')}</td>
+        <td><b>${q}</b> ${esc(it.unit||'')}</td>
+        <td>${it.minQty??'–'}</td>
+        <td>${invBadge(st)}</td>
+        <td>${esc(it.location||'–')}</td>
+        <td>${esc(it.donor||it.grant||'–')}</td>
+        <td>${esc(it.expiry||'–')}</td>
+        <td>${it.price!=null&&it.price!==''?('$'+Number(it.price).toFixed(2)):'–'}</td>
+        <td style="white-space:nowrap"><button type="button" class="link" data-act="inv-edit" data-id="${esc(it.id)}">${TT('Edit')}</button>
+        <button type="button" class="link" data-act="inv-card" data-id="${esc(it.id)}">${TT('Stock card')}</button></td>
+      </tr>`;
+    }).join(''):`<tr><td colspan="12" class="sub">${TT('No items yet. Click Add item.')}</td></tr>`}
+    </tbody></table></div>
+  </div>`;
+},
+invStockIO(kind){
+  const I=invEnsure();
+  const isIn=kind==='in';
+  const moves=(I.movements||[]).filter(m=>m.type===(isIn?'in':'out')).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const opts=I.items.map(it=>`<option value="${esc(it.id)}">${esc(it.name)} (${invQty(it.id)} ${esc(it.unit||'')})</option>`).join('');
+  return `<div class="card" style="margin-bottom:14px">
+    <h2 style="margin:0 0 10px">${isIn?TT('Stock In — Purchases & In-Kind Donations'):TT('Stock Out — Project & Beneficiary Distribution')}</h2>
+    <form id="invMoveForm" data-kind="${kind}" class="g" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+      <label class="w">${TT('Item')}<select name="itemId" required><option value="">${TT('Select item')}</option>${opts}</select></label>
+      <label>${TT('Quantity')}<input name="qty" type="number" min="0.01" step="any" required></label>
+      <label>${TT('Date')}<input name="date" type="date" value="${new Date().toISOString().slice(0,10)}" required></label>
+      ${isIn?`<label>${TT('Donor / Grant Source')}<input name="donor" list="invdonorlist"></label>
+      <label>${TT('Unit price (USD)')}<input name="price" type="number" step="0.01" min="0"></label>`:
+      `<label>${TT('Beneficiary / Recipient')}<input name="beneficiary" required></label>
+      <label>${TT('Project code')}<input name="projectCode"></label>`}
+      <label class="w">${TT('Note')}<input name="note" placeholder="${isIn?TT('Invoice / donation ref'):TT('Distribution reason')}"></label>
+      <div class="bar" style="grid-column:1/-1;justify-content:flex-end"><button class="btn primary" type="submit">${isIn?TT('Record stock in'):TT('Record stock out')}</button></div>
+    </form>
+    <datalist id="invdonorlist">${(I.donors||[]).map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
+  </div>
+  <div class="card"><h2 style="margin:0 0 8px">${TT('History')}</h2>
+    <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Item')}</th><th>${TT('Qty')}</th>
+    ${isIn?`<th>${TT('Donor')}</th><th>${TT('Price')}</th>`:`<th>${TT('Beneficiary')}</th><th>${TT('Project')}</th>`}
+    <th>${TT('By')}</th><th>${TT('Note')}</th></tr></thead>
+    <tbody>${moves.length?moves.map(m=>{
+      const it=I.items.find(x=>x.id===m.itemId);
+      return `<tr><td>${esc(m.date||'')}</td><td>${esc(it?it.name:m.itemId)}</td><td>${m.qty}</td>
+      ${isIn?`<td>${esc(m.donor||'')}</td><td>${m.price!=null?('$'+Number(m.price).toFixed(2)):''}</td>`:`<td>${esc(m.beneficiary||'')}</td><td>${esc(m.projectCode||'')}</td>`}
+      <td>${esc(m.user||'')}</td><td>${esc(m.note||'')}</td></tr>`;
+    }).join(''):`<tr><td colspan="7" class="sub">${TT('No records yet')}</td></tr>`}</tbody></table></div>
+  </div>`;
+},
+invAssets(){
+  const I=invEnsure();
+  const list=(I.items||[]).filter(x=>x.asset).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  return `<div class="card">
+    <div class="bar"><p class="sub" style="margin:0">${TT('Fixed assets / NGO equipment. Mark items as assets in the catalog.')}</p>
+    <button type="button" class="btn primary" data-act="inv-add-asset">${TT('Add asset')}</button></div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr>
+      <th>${TT('Asset')}</th><th>SKU</th><th>${TT('Location')}</th><th>${TT('Qty')}</th><th>${TT('Donor')}</th><th>${TT('Value')}</th><th>${TT('Status')}</th><th></th>
+    </tr></thead><tbody>
+    ${list.length?list.map(it=>`<tr>
+      <td><b>${esc(it.name)}</b></td><td>${esc(it.sku||'–')}</td><td>${esc(it.location||'–')}</td>
+      <td>${invQty(it.id)}</td><td>${esc(it.donor||'–')}</td>
+      <td>${it.price!=null?('$'+Number(it.price).toFixed(2)):'–'}</td>
+      <td>${invBadge(invStatus(it))}</td>
+      <td><button type="button" class="link" data-act="inv-edit" data-id="${esc(it.id)}">${TT('Edit')}</button>
+      <button type="button" class="link" data-act="inv-card" data-id="${esc(it.id)}">${TT('Stock card')}</button></td>
+    </tr>`).join(''):`<tr><td colspan="8" class="sub">${TT('No fixed assets yet')}</td></tr>`}
+    </tbody></table></div>
+  </div>`;
+},
+invAdjust(){
+  const I=invEnsure();
+  const opts=I.items.map(it=>`<option value="${esc(it.id)}">${esc(it.name)} (now: ${invQty(it.id)})</option>`).join('');
+  const moves=(I.movements||[]).filter(m=>m.type==='adj_delta'||m.type==='adj_set'||m.type==='adj').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return `<div class="card" style="margin-bottom:14px">
+    <h2 style="margin:0 0 10px">${TT('Stock Adjustments — Audits, Expired, Damaged')}</h2>
+    <form id="invAdjForm" class="g" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+      <label class="w">${TT('Item')}<select name="itemId" required><option value="">${TT('Select item')}</option>${opts}</select></label>
+      <label>${TT('Adjustment type')}<select name="adjType"><option value="adj_delta">${TT('Quantity change (+/−)')}</option><option value="adj_set">${TT('Set exact quantity')}</option></select></label>
+      <label>${TT('Quantity')}<input name="qty" type="number" step="any" required></label>
+      <label>${TT('Date')}<input name="date" type="date" value="${new Date().toISOString().slice(0,10)}" required></label>
+      <label>${TT('Reason')}<select name="reason"><option>Audit count</option><option>Expired</option><option>Damaged</option><option>Lost</option><option>Found / surplus</option><option>Other</option></select></label>
+      <label class="w">${TT('Note')}<input name="note"></label>
+      <div class="bar" style="grid-column:1/-1;justify-content:flex-end"><button class="btn primary" type="submit">${TT('Post adjustment')}</button></div>
+    </form>
+  </div>
+  <div class="card"><h2 style="margin:0 0 8px">${TT('Adjustment history')}</h2>
+    <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Item')}</th><th>${TT('Type')}</th><th>${TT('Qty')}</th><th>${TT('Reason')}</th><th>${TT('By')}</th><th>${TT('Note')}</th></tr></thead>
+    <tbody>${moves.length?moves.map(m=>{
+      const it=I.items.find(x=>x.id===m.itemId);
+      return `<tr><td>${esc(m.date||'')}</td><td>${esc(it?it.name:m.itemId)}</td><td>${esc(m.type)}</td><td>${m.qty}</td><td>${esc(m.reason||'')}</td><td>${esc(m.user||'')}</td><td>${esc(m.note||'')}</td></tr>`;
+    }).join(''):`<tr><td colspan="7" class="sub">${TT('No adjustments yet')}</td></tr>`}</tbody></table></div>
+  </div>`;
+},
+invReports(){
+  const I=invEnsure();
+  const byDonor={};
+  (I.movements||[]).filter(m=>m.type==='in'&&m.donor).forEach(m=>{
+    byDonor[m.donor]=byDonor[m.donor]||{qty:0,value:0,n:0};
+    byDonor[m.donor].qty+=+m.qty||0;
+    byDonor[m.donor].value+=(+m.qty||0)*(+m.price||0);
+    byDonor[m.donor].n++;
+  });
+  const donorRows=Object.entries(byDonor).sort((a,b)=>b[1].value-a[1].value);
+  const byProject={};
+  (I.movements||[]).filter(m=>m.type==='out'&&m.projectCode).forEach(m=>{
+    byProject[m.projectCode]=byProject[m.projectCode]||{qty:0,n:0};
+    byProject[m.projectCode].qty+=+m.qty||0;
+    byProject[m.projectCode].n++;
+  });
+  return `<div class="bar" style="margin-bottom:12px">
+    <button type="button" class="ghost" data-act="inv-export-csv">${TT('Export movements CSV')}</button>
+    <button type="button" class="ghost" data-act="inv-export-items">${TT('Export items CSV')}</button>
+  </div>
+  <div class="cards" style="grid-template-columns:1fr 1fr;gap:14px">
+    <div class="card"><h2 style="margin:0 0 8px">${TT('By donor / grant')}</h2>
+      <div class="scroll"><table><thead><tr><th>${TT('Donor')}</th><th>${TT('In movements')}</th><th>${TT('Qty')}</th><th>${TT('Value USD')}</th></tr></thead>
+      <tbody>${donorRows.length?donorRows.map(([d,v])=>`<tr><td>${esc(d)}</td><td>${v.n}</td><td>${v.qty}</td><td>${v.value.toFixed(2)}</td></tr>`).join(''):`<tr><td colspan="4" class="sub">${TT('No donor data')}</td></tr>`}</tbody></table></div>
+    </div>
+    <div class="card"><h2 style="margin:0 0 8px">${TT('By project code (stock out)')}</h2>
+      <div class="scroll"><table><thead><tr><th>${TT('Project')}</th><th>${TT('Movements')}</th><th>${TT('Qty out')}</th></tr></thead>
+      <tbody>${Object.keys(byProject).length?Object.entries(byProject).map(([p,v])=>`<tr><td>${esc(p)}</td><td>${v.n}</td><td>${v.qty}</td></tr>`).join(''):`<tr><td colspan="3" class="sub">${TT('No project distributions')}</td></tr>`}</tbody></table></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2 style="margin:0 0 8px">${TT('Full movement log')}</h2>
+    <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Type')}</th><th>${TT('Item')}</th><th>${TT('Qty')}</th><th>${TT('Donor')}</th><th>${TT('Beneficiary')}</th><th>${TT('Project')}</th><th>${TT('By')}</th></tr></thead>
+    <tbody>${(I.movements||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=>{
+      const it=I.items.find(x=>x.id===m.itemId);
+      return `<tr><td>${esc(m.date||'')}</td><td>${esc(m.type)}</td><td>${esc(it?it.name:'')}</td><td>${m.qty}</td><td>${esc(m.donor||'')}</td><td>${esc(m.beneficiary||'')}</td><td>${esc(m.projectCode||'')}</td><td>${esc(m.user||'')}</td></tr>`;
+    }).join('')||`<tr><td colspan="8" class="sub">${TT('Empty')}</td></tr>`}</tbody></table></div>
+  </div>`;
+},
+invSettings(){
+  const I=invEnsure();
+  const list=(key)=>`<div class="card" style="flex:1;min-width:200px"><h2 style="margin:0 0 8px">${TT(key)}</h2>
+    <ul style="margin:0;padding-left:18px">${(I[key]||[]).map((x,i)=>`<li style="margin:4px 0">${esc(x)} <button type="button" class="link" data-act="inv-set-del" data-k="${key}" data-i="${i}">✕</button></li>`).join('')||('<li class="sub">'+TT('None')+'</li>')}</ul>
+    <div class="bar" style="margin-top:8px"><input data-inv-set-add="${key}" placeholder="${TT('Add…')}" style="flex:1"><button type="button" class="ghost" data-act="inv-set-add" data-k="${key}">${TT('Add')}</button></div>
+  </div>`;
+  return `<div style="display:flex;flex-wrap:wrap;gap:12px">
+    ${list('categories')}
+    ${list('locations')}
+    ${list('donors')}
+  </div>
+  <p class="sub" style="margin-top:12px">${TT('User roles use your existing app login. All stock movements store the staff name for accountability.')}</p>`;
+},about(){
   const A=S.about||(S.about={text:'',photos:[],files:[]});
   const photos=(A.photos||[]).map((p,i)=>`<div class="card" style="padding:8px"><img src="${p.data}" alt="" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;cursor:pointer" data-act="aboutimg" data-i="${i}"><div class="bar" style="margin-top:6px"><small class="sub">${esc(p.name||'')}</small><button type="button" class="ghost" data-act="aboutdelphoto" data-i="${i}" style="color:#c0392b">${TT('Delete')}</button></div></div>`).join('');
   const files=(A.files||[]).map((f,i)=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--solid,#eee)"><div style="flex:1"><b>${esc(f.name||'File')}</b><br><small class="sub">${esc(f.type||'')} · ${fmtB(f.size||0)}</small></div><a class="link" href="${f.data}" download="${esc(f.name||'file')}">${TT('Download')}</a><button type="button" class="ghost" data-act="aboutdelfile" data-i="${i}" style="color:#c0392b">${TT('Delete')}</button></div>`).join('');
@@ -1359,6 +1830,7 @@ document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset&&e.t
 const classes=()=>[...new Set(S.students.map(s=>(s.cls||'').trim()).filter(Boolean))].sort();
 const TYPES=['Monthly test','Mid-term test','Final exam','Quiz','Homework','Other'],SUBJ=['English','Computer','Workshop','Library'],STS=['Present','Absent','Late','Excused'];
 let gq='',gcls='',gsort='name',gord='asc',gi=-1,gtab='sc',gSheetCampus='All',gSheetCls='',gSheetExam='All',gSheetShift='All';
+let invTab='dash',invQ='',invCat='All',invLoc='All',invEdit=-1,invMoveEdit=-1;
 const uid=()=>Math.random().toString(36).slice(2,9);
 const pct=g=>g.max?g.score/g.max*100:0,gp=a=>a>=90?4:a>=80?3:a>=70?2:a>=60?1:0,letter=a=>a>=90?'A':a>=80?'B':a>=70?'C':a>=60?'D':a>=50?'E':'F';
 function gstats(sid,f,x,yr){const G=S.grades.filter(g=>g.sid==sid&&inR(g.date,f,x)&&(!yr||g.date.slice(0,4)==yr)),n=G.length,avg=n?G.reduce((s,g)=>s+pct(g),0)/n:null;return{n,avg,gpa:avg==null?null:gp(avg)}}
@@ -2530,6 +3002,8 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id=='invq'){invQ=t.value; clearTimeout(window._invqT); window._invqT=setTimeout(()=>render(),200); return;}
+
   if(t.id=='af_dist'||t.id=='af_com'||t.id=='af_vil'){
     addrF=addrF||{};
     if(t.id=='af_dist')addrF.district=t.value;
@@ -3826,6 +4300,7 @@ window.hvtoRestoreFromCloud = async function(){
   if (cloud.schedule) S.schedule = cloud.schedule;
   if (cloud.about) S.about = cloud.about;
   if (cloud.proposals) S.proposals = cloud.proposals;
+      if (cloud.inventory) S.inventory = cloud.inventory;
   try { localStorage.setItem('hvto-v2', JSON.stringify(S)); } catch(e) {}
   render();
   alert('Restored from Supabase: '+(S.students||[]).length+' students');
@@ -3858,6 +4333,13 @@ window.hvtoVisibilitySync=true;
   S.schedule = S.schedule || [];
   S.about = S.about || {text:'',photos:[],files:[]};
   S.proposals = S.proposals || [];
+  S.inventory = S.inventory || {
+    items: [],
+    movements: [],
+    categories: ['Education materials','Office supplies','Medical','Food & nutrition','Hygiene','Construction','IT & equipment','Furniture','Other'],
+    locations: ['Main store – Center I','Center II store','Center III store','Warehouse','Office'],
+    donors: []
+  };
   S.gradeSheetSigners = S.gradeSheetSigners || [
     {title:'គ្រូបង្រៀន / Teacher',name:'',sign:''},
     {title:'ប្រធានផ្នែក / Department Head',name:'',sign:''},
