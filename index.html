@@ -690,7 +690,7 @@ function bindInvForms(){
       const fd=new FormData(mf);
       const d=Object.fromEntries(fd.entries());
       if(!d.itemId||!d.qty) return;
-      const rec={id:'M-'+Math.random().toString(36).slice(2,9),itemId:d.itemId,type:kind,qty:+d.qty,date:d.date,user:invUser(),note:d.note||'',donor:d.donor||'',beneficiary:d.beneficiary||'',projectCode:d.projectCode||'',price:d.price!==undefined&&d.price!==''?+d.price:null};
+      const rec={id:'M-'+Math.random().toString(36).slice(2,9),itemId:d.itemId,type:kind,qty:+d.qty,date:d.date,user:invUser(),note:d.note||'',donor:d.donor||'',beneficiary:d.beneficiary||'',projectCode:d.projectCode||'',takenBy:d.takenBy||'',price:d.price!==undefined&&d.price!==''?+d.price:null};
       I.movements.push(rec);
       if(d.donor && !(I.donors||[]).includes(d.donor)) I.donors.push(d.donor);
       const it=I.items.find(x=>x.id===d.itemId);
@@ -753,6 +753,38 @@ const filterChip=()=>{
     <button type="button" class="ghost" data-act="sfclear">${TT('Clear filter')}</button>
   </div>`;
 };
+
+
+function invFilterMoves(moves){
+  let list=(moves||[]).slice();
+  if(typeof invDateFrom==='string' && invDateFrom) list=list.filter(m=>(m.date||'')>=invDateFrom);
+  if(typeof invDateTo==='string' && invDateTo) list=list.filter(m=>(m.date||'')<=invDateTo);
+  if(typeof invTakenBy==='string' && invTakenBy && invTakenBy!=='All'){
+    const want=String(invTakenBy).toLowerCase();
+    list=list.filter(m=>{
+      const blob=[m.takenBy,m.location,m.center,m.user,m.beneficiary,m.note].join(' ').toLowerCase();
+      return blob.indexOf(want)>=0;
+    });
+  }
+  return list;
+}
+function invFilterBar(){
+  const centers=['All','HVTO Free Education Center I','HVTO Free Education Center II','HVTO Free Education Center III','Office'];
+  const preset=typeof invDatePreset==='string'?invDatePreset:'all';
+  return `<div class="bar" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">
+    <span class="tl" style="margin:0">
+      <button type="button" class="ghost${preset==='all'?' on':''}" data-act="inv-date" data-k="all">${TT('All time')}</button>
+      <button type="button" class="ghost${preset==='day'?' on':''}" data-act="inv-date" data-k="day">${TT('Today')}</button>
+      <button type="button" class="ghost${preset==='month'?' on':''}" data-act="inv-date" data-k="month">${TT('This month')}</button>
+      <button type="button" class="ghost${preset==='year'?' on':''}" data-act="inv-date" data-k="year">${TT('This year')}</button>
+    </span>
+    <label>${TT('From')} <input type="date" id="invDateFrom" value="${esc(invDateFrom||'')}"></label>
+    <label>${TT('To')} <input type="date" id="invDateTo" value="${esc(invDateTo||'')}"></label>
+    <label>${TT('Taken by / Center')} <select id="invTakenBy">
+      ${centers.map(x=>`<option value="${esc(x)}"${(invTakenBy||'All')===x?' selected':''}>${esc(x==='All'?TT('All centers / users'):x)}</option>`).join('')}
+    </select></label>
+  </div>`;
+}
 
 function openInvItemForm(id){
   invEnsure();
@@ -1500,10 +1532,11 @@ invDash(){
     else if(st.key==='out'){ stats.out++; outList.push(it); }
     else if(st.key==='expired'||st.key==='expiring'){ stats.exp++; expList.push(it); }
   });
-  const recent=(I.movements||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,12);
+  const recent=invFilterMoves(I.movements||[]).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,12);
   const card=(ic,label,n,color)=>`<div class="card"><span class="sub"><span class="ic">${ic}</span>${label}</span><span class="n" style="${color?('color:'+color):''}">${num(n)}</span></div>`;
+  const filterBar=invFilterBar();
   const rowAlert=(it,st)=>`<tr data-act="inv-item" data-id="${esc(it.id)}" style="cursor:pointer"><td>${esc(it.name)}</td><td>${esc(it.sku||'–')}</td><td>${invQty(it.id)}</td><td>${invBadge(st)}</td><td>${esc(it.location||'–')}</td></tr>`;
-  return `<div class="cards" style="margin-bottom:14px">
+  return `${filterBar}<div class="cards" style="margin-bottom:14px">
     ${card('📦',TT('Total items'),stats.total)}
     ${card('✅',TT('In stock'),stats.ok,'#1e7a46')}
     ${card('⚠️',TT('Low stock'),stats.low,'#b8860b')}
@@ -1571,7 +1604,8 @@ invStockIO(kind){
   const isIn=kind==='in';
   const moves=(I.movements||[]).filter(m=>m.type===(isIn?'in':'out')).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const opts=I.items.map(it=>`<option value="${esc(it.id)}">${esc(it.name)} (${invQty(it.id)} ${esc(it.unit||'')})</option>`).join('');
-  return `<div class="card" style="margin-bottom:14px">
+  return `${invFilterBar()}
+  <div class="card" style="margin-bottom:14px">
     <h2 style="margin:0 0 10px">${isIn?TT('Stock In — Purchases & In-Kind Donations'):TT('Stock Out — Project & Beneficiary Distribution')}</h2>
     <form id="invMoveForm" data-kind="${kind}" class="g" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
       <label class="w">${TT('Item')}<select name="itemId" required><option value="">${TT('Select item')}</option>${opts}</select></label>
@@ -1589,13 +1623,13 @@ invStockIO(kind){
   <div class="card"><h2 style="margin:0 0 8px">${TT('History')}</h2>
     <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Item')}</th><th>${TT('Qty')}</th>
     ${isIn?`<th>${TT('Donor')}</th><th>${TT('Price')}</th>`:`<th>${TT('Beneficiary')}</th><th>${TT('Project')}</th>`}
-    <th>${TT('By')}</th><th>${TT('Note')}</th></tr></thead>
+    <th>${TT('Center / Taken by')}</th><th>${TT('By')}</th><th>${TT('Note')}</th></tr></thead>
     <tbody>${moves.length?moves.map(m=>{
       const it=I.items.find(x=>x.id===m.itemId);
       return `<tr><td>${esc(m.date||'')}</td><td>${esc(it?it.name:m.itemId)}</td><td>${m.qty}</td>
       ${isIn?`<td>${esc(m.donor||'')}</td><td>${m.price!=null?('$'+Number(m.price).toFixed(2)):''}</td>`:`<td>${esc(m.beneficiary||'')}</td><td>${esc(m.projectCode||'')}</td>`}
-      <td>${esc(m.user||'')}</td><td>${esc(m.note||'')}</td></tr>`;
-    }).join(''):`<tr><td colspan="7" class="sub">${TT('No records yet')}</td></tr>`}</tbody></table></div>
+      <td>${esc(m.takenBy||'')}</td><td>${esc(m.user||'')}</td><td>${esc(m.note||'')}</td></tr>`;
+    }).join(''):`<tr><td colspan="8" class="sub">${TT('No records yet')}</td></tr>`}</tbody></table></div>
   </div>`;
 },
 invAssets(){
@@ -1644,8 +1678,9 @@ invAdjust(){
 },
 invReports(){
   const I=invEnsure();
+  const allMoves=invFilterMoves(I.movements||[]);
   const byDonor={};
-  (I.movements||[]).filter(m=>m.type==='in'&&m.donor).forEach(m=>{
+  allMoves.filter(m=>m.type==='in'&&m.donor).forEach(m=>{
     byDonor[m.donor]=byDonor[m.donor]||{qty:0,value:0,n:0};
     byDonor[m.donor].qty+=+m.qty||0;
     byDonor[m.donor].value+=(+m.qty||0)*(+m.price||0);
@@ -1653,12 +1688,12 @@ invReports(){
   });
   const donorRows=Object.entries(byDonor).sort((a,b)=>b[1].value-a[1].value);
   const byProject={};
-  (I.movements||[]).filter(m=>m.type==='out'&&m.projectCode).forEach(m=>{
+  allMoves.filter(m=>m.type==='out'&&m.projectCode).forEach(m=>{
     byProject[m.projectCode]=byProject[m.projectCode]||{qty:0,n:0};
     byProject[m.projectCode].qty+=+m.qty||0;
     byProject[m.projectCode].n++;
   });
-  return `<div class="bar" style="margin-bottom:12px">
+  return `${invFilterBar()}<div class="bar" style="margin-bottom:12px">
     <button type="button" class="ghost" data-act="inv-export-csv">${TT('Export movements CSV')}</button>
     <button type="button" class="ghost" data-act="inv-export-items">${TT('Export items CSV')}</button>
   </div>
@@ -1674,7 +1709,7 @@ invReports(){
   </div>
   <div class="card" style="margin-top:14px"><h2 style="margin:0 0 8px">${TT('Full movement log')}</h2>
     <div class="scroll"><table><thead><tr><th>${TT('Date')}</th><th>${TT('Type')}</th><th>${TT('Item')}</th><th>${TT('Qty')}</th><th>${TT('Donor')}</th><th>${TT('Beneficiary')}</th><th>${TT('Project')}</th><th>${TT('By')}</th></tr></thead>
-    <tbody>${(I.movements||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=>{
+    <tbody>${allMoves.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=>{
       const it=I.items.find(x=>x.id===m.itemId);
       return `<tr><td>${esc(m.date||'')}</td><td>${esc(m.type)}</td><td>${esc(it?it.name:'')}</td><td>${m.qty}</td><td>${esc(m.donor||'')}</td><td>${esc(m.beneficiary||'')}</td><td>${esc(m.projectCode||'')}</td><td>${esc(m.user||'')}</td></tr>`;
     }).join('')||`<tr><td colspan="8" class="sub">${TT('Empty')}</td></tr>`}</tbody></table></div>
@@ -1830,7 +1865,7 @@ document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset&&e.t
 const classes=()=>[...new Set(S.students.map(s=>(s.cls||'').trim()).filter(Boolean))].sort();
 const TYPES=['Monthly test','Mid-term test','Final exam','Quiz','Homework','Other'],SUBJ=['English','Computer','Workshop','Library'],STS=['Present','Absent','Late','Excused'];
 let gq='',gcls='',gsort='name',gord='asc',gi=-1,gtab='sc',gSheetCampus='All',gSheetCls='',gSheetExam='All',gSheetShift='All';
-let invTab='dash',invQ='',invCat='All',invLoc='All',invEdit=-1,invMoveEdit=-1;
+let invTab='dash',invQ='',invCat='All',invLoc='All',invEdit=-1,invMoveEdit=-1,invDateFrom='',invDateTo='',invTakenBy='All',invDatePreset='all';
 const uid=()=>Math.random().toString(36).slice(2,9);
 const pct=g=>g.max?g.score/g.max*100:0,gp=a=>a>=90?4:a>=80?3:a>=70?2:a>=60?1:0,letter=a=>a>=90?'A':a>=80?'B':a>=70?'C':a>=60?'D':a>=50?'E':'F';
 function gstats(sid,f,x,yr){const G=S.grades.filter(g=>g.sid==sid&&inR(g.date,f,x)&&(!yr||g.date.slice(0,4)==yr)),n=G.length,avg=n?G.reduce((s,g)=>s+pct(g),0)/n:null;return{n,avg,gpa:avg==null?null:gp(avg)}}
@@ -2570,6 +2605,55 @@ document.addEventListener('click',e=>{
     save();render();return
   }
   if(b.dataset.act==='gss-save'){collectGradeSheetSigners();save();alert(TT('Signers saved'));return}
+  if(b.dataset.act==='invtab'){invTab=b.dataset.t||'dash';render();return}
+  if(b.dataset.act==='inv-add'||b.dataset.act==='inv-add-asset'){
+    openInvItemForm(null);
+    if(b.dataset.act==='inv-add-asset'){
+      setTimeout(function(){var f=document.querySelector('#invItemForm'); if(f&&f.elements.asset) f.elements.asset.checked=true;},50);
+    }
+    return;
+  }
+  if(b.dataset.act==='inv-edit'){openInvItemForm(b.dataset.id);return}
+  if(b.dataset.act==='inv-item'||b.dataset.act==='inv-card'){openInvStockCard(b.dataset.id);return}
+  if(b.dataset.act==='inv-close-dlg'){var d=document.getElementById('invItemDlg');if(d)d.close();return}
+  if(b.dataset.act==='inv-close-card'){var d=document.getElementById('invCardDlg');if(d)d.close();return}
+  if(b.dataset.act==='inv-del-item'){
+    var id=b.dataset.id;
+    if(confirm(TT('Delete this item and its stock history?'))){
+      var I=invEnsure();
+      I.items=I.items.filter(function(x){return x.id!==id});
+      I.movements=I.movements.filter(function(m){return m.itemId!==id});
+      save(); var d=document.getElementById('invItemDlg'); if(d)d.close(); render();
+    }
+    return;
+  }
+  if(b.dataset.act==='inv-export-csv'){invExportCSV('moves');return}
+  if(b.dataset.act==='inv-export-items'){invExportCSV('items');return}
+  if(b.dataset.act==='inv-set-del'){
+    var I=invEnsure(); var k=b.dataset.k; var ii=+b.dataset.i;
+    if(I[k]) I[k].splice(ii,1); save(); render(); return;
+  }
+  if(b.dataset.act==='inv-set-add'){
+    var k=b.dataset.k; var inp=document.querySelector('[data-inv-set-add="'+k+'"]');
+    var v=(inp&&inp.value||'').trim(); if(!v) return;
+    var I=invEnsure(); I[k]=I[k]||[]; if(I[k].indexOf(v)<0) I[k].push(v);
+    save(); render(); return;
+  }
+  if(b.dataset.act==='inv-date'){
+    var k=b.dataset.k||'all';
+    invDatePreset=k;
+    var now=new Date();
+    var y=now.getFullYear(), m=String(now.getMonth()+1).padStart(2,'0'), d=String(now.getDate()).padStart(2,'0');
+    if(k==='all'){invDateFrom='';invDateTo=''}
+    else if(k==='day'){invDateFrom=y+'-'+m+'-'+d;invDateTo=invDateFrom}
+    else if(k==='month'){
+      invDateFrom=y+'-'+m+'-01';
+      var ld=new Date(y,now.getMonth()+1,0).getDate();
+      invDateTo=y+'-'+m+'-'+String(ld).padStart(2,'0');
+    }
+    else if(k==='year'){invDateFrom=y+'-01-01';invDateTo=y+'-12-31'}
+    render(); return;
+  }
   if(b.dataset.v){view=b.dataset.v;animDash=true;closeMenu();render();return}
   if(b.dataset.act==='sf'){
     const kind=b.dataset.kind,val=b.dataset.val;
