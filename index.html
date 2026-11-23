@@ -790,11 +790,12 @@ function openInvItemForm(id){
   invEnsure();
   const I=S.inventory;
   const it=id?I.items.find(x=>x.id===id):null;
+  let pendingImg = it && it.image ? it.image : '';
   let dlg=document.getElementById('invItemDlg');
   if(!dlg){
     dlg=document.createElement('dialog');
     dlg.id='invItemDlg';
-    dlg.style.cssText='border:none;border-radius:16px;padding:0;max-width:560px;width:95%';
+    dlg.style.cssText='border:none;border-radius:16px;padding:0;max-width:560px;width:95%;max-height:90vh;overflow:auto';
     document.body.appendChild(dlg);
   }
   const cats=(I.categories||[]).map(x=>`<option value="${esc(x)}"${it&&it.category===x?' selected':''}>${esc(x)}</option>`).join('');
@@ -808,16 +809,24 @@ function openInvItemForm(id){
       <label>${TT('Category')}<select name="category">${cats}</select></label>
       <label>${TT('Location')}<select name="location">${locs}</select></label>
       <label>${TT('Min qty (low stock)')}<input name="minQty" type="number" min="0" step="any" value="${it&&it.minQty!=null?it.minQty:5}"></label>
-      <label>${TT('Opening qty')}<input name="qty" type="number" min="0" step="any" value="${it?invQty(it.id):0}" ${it?'':' '}></label>
+      <label>${TT('Opening qty')}<input name="qty" type="number" min="0" step="any" value="${it?invQty(it.id):0}"></label>
       <label>${TT('Price USD')}<input name="price" type="number" min="0" step="0.01" value="${it&&it.price!=null?it.price:''}"></label>
       <label>${TT('Expiry')}<input name="expiry" type="date" value="${esc(it&&it.expiry||'')}"></label>
       <label>${TT('Donor / Grant')}<input name="donor" list="invdonorlist2" value="${esc(it&&it.donor||'')}"></label>
       <label>${TT('Project code')}<input name="projectCode" value="${esc(it&&it.projectCode||'')}"></label>
       <label style="grid-column:1/-1">${TT('Notes')}<input name="notes" value="${esc(it&&it.notes||'')}"></label>
       <label style="grid-column:1/-1"><input type="checkbox" name="asset" ${it&&it.asset?'checked':''}> ${TT('Fixed asset (equipment)')}</label>
-      <label style="grid-column:1/-1">${TT('Image')}<input type="file" name="image" accept="image/*">
-        ${it&&it.image?`<div style="margin-top:6px"><img src="${it.image}" style="max-height:80px;border-radius:8px"></div>`:''}
-      </label>
+      <div style="grid-column:1/-1">
+        <label style="display:block;margin-bottom:6px">${TT('Image')} <small class="sub">(${TT('same crop as student photo')})</small></label>
+        <div class="bar" style="gap:8px;flex-wrap:wrap">
+          <input type="file" id="invImgFile" accept="image/*" style="width:auto">
+          <button type="button" class="ghost" id="invImgCropBtn" ${pendingImg?'':'hidden'}>${TT('Crop / edit')}</button>
+          <button type="button" class="link" id="invImgClearBtn" style="color:#c0392b" ${pendingImg?'':'hidden'}>${TT('Remove')}</button>
+        </div>
+        <div id="invImgPreview" style="margin-top:10px;${pendingImg?'':'display:none'}">
+          <img id="invImgPrev" src="${pendingImg||''}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:12px;border:1px solid var(--solid,#ddd);background:#f7f7f7">
+        </div>
+      </div>
     </div>
     <datalist id="invdonorlist2">${(I.donors||[]).map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
     <div class="bar" style="margin-top:14px;justify-content:flex-end;gap:8px">
@@ -827,8 +836,45 @@ function openInvItemForm(id){
     </div>
   </form>`;
   dlg.showModal();
+
+  const setPreview = (url)=>{
+    pendingImg = url || '';
+    const prev = document.getElementById('invImgPrev');
+    const box = document.getElementById('invImgPreview');
+    const cropBtn = document.getElementById('invImgCropBtn');
+    const clearBtn = document.getElementById('invImgClearBtn');
+    if(prev) prev.src = pendingImg || '';
+    if(box) box.style.display = pendingImg ? '' : 'none';
+    if(cropBtn) cropBtn.hidden = !pendingImg;
+    if(clearBtn) clearBtn.hidden = !pendingImg;
+  };
+
+  const fileInp = document.getElementById('invImgFile');
+  if(fileInp){
+    fileInp.onchange = ()=>{
+      const file = fileInp.files && fileInp.files[0];
+      if(!file) return;
+      // Same crop modal as student photo (square works well for product; use default student-like)
+      openCrop(file, (dataUrl)=>{
+        setPreview(dataUrl);
+        fileInp.value = '';
+      }, 'sq');
+    };
+  }
+  const cropBtn = document.getElementById('invImgCropBtn');
+  if(cropBtn){
+    cropBtn.onclick = ()=>{
+      if(!pendingImg) return;
+      openCrop(pendingImg, (dataUrl)=>setPreview(dataUrl), 'sq');
+    };
+  }
+  const clearBtn = document.getElementById('invImgClearBtn');
+  if(clearBtn){
+    clearBtn.onclick = ()=>setPreview('');
+  }
+
   const form=dlg.querySelector('#invItemForm');
-  form.onsubmit=async e=>{
+  form.onsubmit=function(e){
     e.preventDefault();
     const fd=new FormData(form);
     const data=Object.fromEntries(fd.entries());
@@ -836,33 +882,24 @@ function openInvItemForm(id){
     data.minQty=+data.minQty||0;
     data.price=data.price===''?null:+data.price;
     data.qty=+data.qty||0;
-    const file=form.elements.image.files&&form.elements.image.files[0];
-    const finish=async (img)=>{
-      if(img) data.image=img;
-      else if(it&&it.image) data.image=it.image;
-      if(it){
-        Object.assign(it, {name:data.name,sku:data.sku,unit:data.unit,category:data.category,location:data.location,
-          minQty:data.minQty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
-          notes:data.notes,asset:data.asset,image:data.image||it.image});
-        // If no movements, store qty on item
-        if(!(I.movements||[]).some(m=>m.itemId===it.id)) it.qty=data.qty;
-      } else {
-        const id='INV-'+Math.random().toString(36).slice(2,8).toUpperCase();
-        I.items.push({id,name:data.name,sku:data.sku,unit:data.unit||'pcs',category:data.category,location:data.location,
-          minQty:data.minQty,qty:data.qty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
-          notes:data.notes,asset:data.asset,image:data.image||'',created:new Date().toISOString()});
-        if(data.qty>0){
-          I.movements.push({id:'M-'+Math.random().toString(36).slice(2,9),itemId:id,type:'in',qty:data.qty,date:new Date().toISOString().slice(0,10),user:invUser(),note:'Opening balance',donor:data.donor||''});
-        }
+    data.image = pendingImg || '';
+
+    if(it){
+      Object.assign(it, {name:data.name,sku:data.sku,unit:data.unit,category:data.category,location:data.location,
+        minQty:data.minQty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
+        notes:data.notes,asset:data.asset,image:data.image});
+      if(!(I.movements||[]).some(m=>m.itemId===it.id)) it.qty=data.qty;
+    } else {
+      const nid='INV-'+Math.random().toString(36).slice(2,8).toUpperCase();
+      I.items.push({id:nid,name:data.name,sku:data.sku,unit:data.unit||'pcs',category:data.category,location:data.location,
+        minQty:data.minQty,qty:data.qty,price:data.price,expiry:data.expiry,donor:data.donor,projectCode:data.projectCode,
+        notes:data.notes,asset:data.asset,image:data.image,created:new Date().toISOString()});
+      if(data.qty>0){
+        I.movements.push({id:'M-'+Math.random().toString(36).slice(2,9),itemId:nid,type:'in',qty:data.qty,date:new Date().toISOString().slice(0,10),user:invUser(),note:'Opening balance',donor:data.donor||''});
       }
-      if(data.donor && !(I.donors||[]).includes(data.donor)) I.donors.push(data.donor);
-      save(); dlg.close(); render();
-    };
-    if(file){
-      const r=new FileReader();
-      r.onload=()=>finish(r.result);
-      r.readAsDataURL(file);
-    } else finish(null);
+    }
+    if(data.donor && !(I.donors||[]).includes(data.donor)) I.donors.push(data.donor);
+    save(); dlg.close(); render();
   };
 }
 function openInvStockCard(id){
