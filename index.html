@@ -475,13 +475,57 @@ function slimForLocal(state){
   }catch(e){return state}
 }
 function slimForCloud(state){
+  // Cloud payload must stay small or Supabase times out (error 57014).
+  // Full photos stay in localStorage; mergeStudentPhotos restores them on load.
   try{
     const o=JSON.parse(JSON.stringify(state||{}));
-    if(o.about&&Array.isArray(o.about.files)){
-      o.about.files=o.about.files.map(f=>{
+    const stripPhoto=s=>{
+      if(!s||typeof s!=='object') return s;
+      const x=Object.assign({},s);
+      if(x.photo && String(x.photo).length>200){ x.photo=''; x._photoCloud=true; }
+      if(x.image && String(x.image).length>200){ x.image=''; x._imgCloud=true; }
+      if(x.sign && String(x.sign).length>200){ x.sign=''; }
+      return x;
+    };
+    if(Array.isArray(o.students)) o.students=o.students.map(stripPhoto);
+    if(Array.isArray(o.teachers)) o.teachers=o.teachers.map(stripPhoto);
+    if(o.inventory&&Array.isArray(o.inventory.items)){
+      o.inventory.items=o.inventory.items.map(it=>{
+        const x=Object.assign({},it);
+        if(x.image&&String(x.image).length>200){ x.image=''; x._imgCloud=true; }
+        return x;
+      });
+    }
+    if(Array.isArray(o.proposals)){
+      o.proposals=o.proposals.map(p=>{
+        const x=Object.assign({},p);
+        if(Array.isArray(x.students)) x.students=x.students.map(st=>{
+          const y=Object.assign({},st);
+          if(y.photo&&String(y.photo).length>200) y.photo='';
+          return y;
+        });
+        if(x.cashFlowImage&&String(x.cashFlowImage).length>200) x.cashFlowImage='';
+        if(x.sampleCostImage&&String(x.sampleCostImage).length>200) x.sampleCostImage='';
+        return x;
+      });
+    }
+    if(o.about){
+      if(Array.isArray(o.about.photos)) o.about.photos=o.about.photos.map(ph=>{
+        if(typeof ph==='string'&&ph.length>200) return '';
+        if(ph&&ph.data&&String(ph.data).length>200){ const c=Object.assign({},ph); c.data=''; c.skipped=true; return c; }
+        return ph;
+      });
+      if(Array.isArray(o.about.files)) o.about.files=o.about.files.map(f=>{
         const copy=Object.assign({},f);
-        if(copy.data&&String(copy.data).length>100000){ copy.data=''; copy.skipped=true; }
+        if(copy.data&&String(copy.data).length>5000){ copy.data=''; copy.skipped=true; }
         return copy;
+      });
+    }
+    if(Array.isArray(o.gradeSheetSigners)){
+      o.gradeSheetSigners=o.gradeSheetSigners.map(g=>{
+        const x=Object.assign({},g);
+        if(x.sign&&String(x.sign).length>200) x.sign='';
+        return x;
       });
     }
     return o;
