@@ -1115,7 +1115,14 @@ students(){
    <p class="sub" id="stumsg" style="margin-top:8px"></p>
  </div>
  <div class="card"><div class="bar"><input id="q" type="search" placeholder="Search name, ID, sponsor, sponsor ID" value="${esc(q)}" aria-label="Search students"><span class="tl" style="margin:0;flex-wrap:wrap"><label>Sort by <select id="ssort">${[['enroll','Enrollment date'],['id','Student ID'],['name','Name'],['age','Age'],['center','Center']].map(([v,l])=>`<option value="${v}"${sstu==v?' selected':''}>${l}</option>`).join('')}</select></label>${ordSel()}</span></div>
- <div class="bar"><span></span><span>${xbtns('stu')} <button class="btn" data-act="add"><span class="ic" aria-hidden="true">➕</span>Add student</button></span></div>
+ <div class="bar" style="flex-wrap:wrap;gap:8px">
+  <span></span>
+  <span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+    ${xbtns('stu')}
+    <button class="btn" data-act="add"><span class="ic" aria-hidden="true">➕</span>${TT('Add student')}</button>
+    <button type="button" class="ghost" data-act="del-all-students" style="color:#fff;background:#c0392b;border:none;border-radius:999px;padding:10px 16px;font-weight:600">${TT('Delete all students')}</button>
+  </span>
+ </div>
  <div class="scroll"><table><thead><tr><th>Student</th><th><button class="link" data-act="sid" style="color:var(--muted);font-weight:500" title="Sort">ID<span aria-hidden="true">${sstu=='id'?(ord=='asc'?' ▲':' ▼'):' ⇅'}</span></button></th><th>Sex</th><th>Age</th><th>Center</th><th>Class</th><th>Status</th><th></th></tr></thead><tbody id="tb">${stRows()}</tbody></table></div></div>`},
 sponsor(){
   if((typeof sponsorTab!=='undefined'?sponsorTab:'list')==='proposal'){
